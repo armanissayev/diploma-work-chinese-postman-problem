@@ -1,6 +1,7 @@
 #include <bits/stdc++.h>
-#include "CPP_factorial.h"
-#include "CPP_bitmasks.h"
+#include "CPP_solutions/CPP_factorial.h"
+#include "CPP_solutions/CPP_bitmasks.h"
+#include "CPP_solutions/CPP_blossom.h"
 
 using namespace std;
 
@@ -54,14 +55,15 @@ int main()
 
     // int n, m;
     // cin >> n >> m;
-    vector<vector<pair<int, int>>> graph = read_graph();
+    // vector<vector<pair<int, int>>> graph = read_graph();
 
     FactorialCPP factorial_cpp;
     BitmasksCPP bitmasks_cpp;
+    BlossomCPP blossom_cpp;
 
     // cout << factorial_cpp.getMinimumDistance(graph);
 
-    auto [distance, path] = bitmasks_cpp.getMinimumDistance(graph);
+    auto [distance, path] = blossom_cpp.getMinimumDistance(graph3);
 
     cout << distance << "\n";
     // cout << (int)path.size() << "\n";

@@ -1,172 +1,278 @@
 #include <bits/stdc++.h>
 using namespace std;
 
-// Generates a random weighted connected undirected graph for testing
-// the Chinese Postman Problem bitmask implementation.
-//
-// Output format (adjacency list as C++ initializer, or raw stdin):
-//   First line:  N  (number of vertices, 0-indexed)
-//   Next N lines: each line starts with deg[v], then deg[v] pairs "to weight"
-//                 (only edges u < v are listed once in the raw file;
-//                  the solver expects the full symmetric adjacency list,
-//                  so the generator prints both directions)
-//
-// Usage:
-//   ./generator <N> <extra_edges> <max_weight> <seed> [--cpp]
-//
-//   N            - number of vertices  (suggest 4..20 for bitmask solver, M_odd <= 20)
-//   extra_edges  - edges added on top of the spanning tree  (0 .. N*(N-1)/2 - (N-1))
-//   max_weight   - edge weights drawn from [1 .. max_weight]
-//   seed         - RNG seed  (use different values to get different graphs)
-//   --cpp        - optional: also print the graph as a C++ vector initializer
-//
-// The bitmask solver's bottleneck is 2^M * M^2 where M = #odd-degree vertices.
-// For safe testing keep M <= 20 (runtime ~ 1e8).  M is printed to stderr.
+struct Edge
+{
+    int u, v, w;
+};
 
-int main(int argc, char *argv[])
+static long long keyEdge(int u, int v)
+{
+    if (u > v)
+        swap(u, v);
+    return (1LL * u << 32) ^ v;
+}
+
+int oddCount(int n, const vector<Edge> &edges)
+{
+    vector<int> deg(n + 1, 0);
+
+    for (const auto &e : edges)
+    {
+        deg[e.u]++;
+        deg[e.v]++;
+    }
+
+    int cnt = 0;
+    for (int i = 1; i <= n; i++)
+    {
+        cnt += (deg[i] & 1);
+    }
+
+    return cnt;
+}
+
+vector<Edge> makeGraph(int n, int extraEdges, int maxWeight, mt19937_64 &rng)
+{
+    vector<Edge> edges;
+    unordered_set<long long> used;
+
+    auto addEdge = [&](int u, int v)
+    {
+        if (u == v)
+            return false;
+
+        if (u > v)
+            swap(u, v);
+        long long key = keyEdge(u, v);
+
+        if (used.count(key))
+            return false;
+
+        used.insert(key);
+
+        int w = uniform_int_distribution<int>(1, maxWeight)(rng);
+        edges.push_back({u, v, w});
+
+        return true;
+    };
+
+    /*
+        Step 1: Generate a random labelled tree using a Prüfer sequence.
+
+        Reason:
+        A tree on N vertices is always connected.
+        Therefore, after this step, the graph is guaranteed to be connected.
+    */
+
+    if (n == 1)
+    {
+        return edges;
+    }
+
+    vector<int> prufer;
+    prufer.reserve(max(0, n - 2));
+
+    for (int i = 0; i < n - 2; i++)
+    {
+        prufer.push_back(uniform_int_distribution<int>(1, n)(rng));
+    }
+
+    vector<int> degree(n + 1, 1);
+
+    for (int x : prufer)
+    {
+        degree[x]++;
+    }
+
+    set<int> leaves;
+
+    for (int i = 1; i <= n; i++)
+    {
+        if (degree[i] == 1)
+        {
+            leaves.insert(i);
+        }
+    }
+
+    for (int x : prufer)
+    {
+        int leaf = *leaves.begin();
+        leaves.erase(leaves.begin());
+
+        addEdge(leaf, x);
+
+        degree[leaf]--;
+        degree[x]--;
+
+        if (degree[x] == 1)
+        {
+            leaves.insert(x);
+        }
+    }
+
+    if (leaves.size() == 2)
+    {
+        int a = *leaves.begin();
+        int b = *next(leaves.begin());
+        addEdge(a, b);
+    }
+
+    /*
+        Step 2: Add random extra edges.
+
+        Reason:
+        This controls density.
+        A larger number of extra edges means a denser graph.
+    */
+
+    int maxExtra = n * (n - 1) / 2 - (n - 1);
+    extraEdges = min(extraEdges, maxExtra);
+
+    vector<pair<int, int>> candidates;
+    candidates.reserve(maxExtra);
+
+    for (int u = 1; u <= n; u++)
+    {
+        for (int v = u + 1; v <= n; v++)
+        {
+            if (!used.count(keyEdge(u, v)))
+            {
+                candidates.push_back({u, v});
+            }
+        }
+    }
+
+    shuffle(candidates.begin(), candidates.end(), rng);
+
+    for (int i = 0; i < extraEdges && i < (int)candidates.size(); i++)
+    {
+        addEdge(candidates[i].first, candidates[i].second);
+    }
+
+    return edges;
+}
+
+int main(int argc, char **argv)
 {
     if (argc < 5)
     {
-        cerr << "Usage: " << argv[0]
-             << " <N> <extra_edges> <max_weight> <seed> [--cpp]\n";
+        cerr << "Usage:\n";
+        cerr << "  ./generator N extra_edges max_weight seed [target_odd=-1] [attempts=5000]\n\n";
+        cerr << "Example:\n";
+        cerr << "  ./generator 24 40 100 17 12\n";
         return 1;
     }
 
-    int N = stoi(argv[1]);
-    int extra = stoi(argv[2]);
-    int max_w = stoi(argv[3]);
-    unsigned seed = (unsigned)stoul(argv[4]);
-    bool cpp_mode = (argc >= 6 && string(argv[5]) == "--cpp");
+    int n = stoi(argv[1]);
+    int extraEdges = stoi(argv[2]);
+    int maxWeight = stoi(argv[3]);
+    unsigned long long seed = stoull(argv[4]);
 
-    if (N < 2)
+    int targetOdd = -1;
+    if (argc >= 6)
     {
-        cerr << "N must be >= 2\n";
+        targetOdd = stoi(argv[5]);
+    }
+
+    int attempts = 5000;
+    if (argc >= 7)
+    {
+        attempts = stoi(argv[6]);
+    }
+
+    if (n < 1)
+    {
+        cerr << "Error: N must be positive.\n";
         return 1;
     }
-    if (max_w < 1)
+
+    if (maxWeight < 1)
     {
-        cerr << "max_weight must be >= 1\n";
+        cerr << "Error: max_weight must be positive.\n";
         return 1;
     }
 
-    mt19937 rng(seed);
-    auto rw = [&]()
-    { return (int)(rng() % max_w) + 1; };
-
-    // --- Build a random spanning tree (guarantees connectivity) ---
-    // Prüfer-sequence approach: shuffle vertices, add edges v[i] -- v[i+1]
-    // via a random permutation so the tree is random.
-    vector<int> perm(N);
-    iota(perm.begin(), perm.end(), 0);
-    shuffle(perm.begin(), perm.end(), rng);
-
-    // adjacency list: adj[u] = list of {v, weight}
-    vector<vector<pair<int, int>>> adj(N);
-
-    auto add_edge = [&](int u, int v, int w)
+    if (targetOdd != -1)
     {
-        adj[u].push_back({v, w});
-        adj[v].push_back({u, w});
-    };
-
-    for (int i = 0; i + 1 < N; ++i)
-        add_edge(perm[i], perm[i + 1], rw());
-
-    // --- Add extra random edges (no multi-edges) ---
-    // Collect all possible edges not yet present.
-    set<pair<int, int>> existing;
-    for (int u = 0; u < N; ++u)
-        for (auto [v, w] : adj[u])
-            if (u < v)
-                existing.insert({u, v});
-
-    vector<pair<int, int>> candidates;
-    for (int u = 0; u < N; ++u)
-        for (int v = u + 1; v < N; ++v)
-            if (!existing.count({u, v}))
-                candidates.push_back({u, v});
-
-    shuffle(candidates.begin(), candidates.end(), rng);
-    int to_add = min(extra, (int)candidates.size());
-    for (int i = 0; i < to_add; ++i)
-        add_edge(candidates[i].first, candidates[i].second, rw());
-
-    // --- Count odd-degree vertices and report ---
-    int odd_count = 0;
-    for (int u = 0; u < N; ++u)
-        if ((int)adj[u].size() % 2 == 1)
-            ++odd_count;
-
-    cerr << "N=" << N
-         << "  edges=" << (N - 1 + to_add)
-         << "  odd_degree_vertices(M)=" << odd_count
-         << "  bitmask_states=2^" << odd_count << "=" << (1LL << odd_count)
-         << "\n";
-
-    // --- Output raw format for the solver ---
-    // The solver reads: N, then for each vertex its degree followed by (to, weight) pairs.
-    // Here we output in the exact adjacency-list style used in main.cpp.
-    cout << N << "\n";
-    for (int u = 0; u < N; ++u)
-    {
-        cout << adj[u].size();
-        for (auto [v, w] : adj[u])
-            cout << " " << v << " " << w;
-        cout << "\n";
-    }
-
-    // --- Optionally print C++ initializer ---
-    if (cpp_mode)
-    {
-        cout << "\n// C++ initializer (paste into main.cpp):\n";
-        cout << "vector<vector<pair<int,int>>> graph = {\n";
-        for (int u = 0; u < N; ++u)
+        if (targetOdd < 0 || targetOdd > n || targetOdd % 2 != 0)
         {
-            cout << "    {";
-            for (int i = 0; i < (int)adj[u].size(); ++i)
-            {
-                auto [v, w] = adj[u][i];
-                cout << "{" << v << "," << w << "}";
-                if (i + 1 < (int)adj[u].size())
-                    cout << ", ";
-            }
-            cout << "}, // " << u << "\n";
+            cerr << "Error: target_odd must be an even integer between 0 and N.\n";
+            return 1;
         }
-        cout << "};\n";
     }
+
+    int maxExtra = n * (n - 1) / 2 - max(0, n - 1);
+
+    if (extraEdges < 0)
+    {
+        cerr << "Error: extra_edges must be non-negative.\n";
+        return 1;
+    }
+
+    if (extraEdges > maxExtra)
+    {
+        cerr << "Warning: extra_edges is too large for a simple graph. ";
+        cerr << "Clamped to " << maxExtra << ".\n";
+        extraEdges = maxExtra;
+    }
+
+    vector<Edge> best;
+    int bestDiff = INT_MAX;
+    int bestOdd = -1;
+
+    for (int attempt = 0; attempt < max(1, attempts); attempt++)
+    {
+        mt19937_64 rng(seed + 1000003ULL * attempt);
+
+        vector<Edge> cur = makeGraph(n, extraEdges, maxWeight, rng);
+        int oc = oddCount(n, cur);
+
+        if (targetOdd == -1)
+        {
+            best = cur;
+            bestOdd = oc;
+            break;
+        }
+
+        int diff = abs(oc - targetOdd);
+
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            bestOdd = oc;
+            best = cur;
+        }
+
+        if (oc == targetOdd)
+        {
+            break;
+        }
+    }
+
+    if (targetOdd != -1 && bestOdd != targetOdd)
+    {
+        cerr << "Error: failed to generate graph with target_odd=" << targetOdd;
+        cerr << " after " << attempts << " attempts. ";
+        cerr << "Best odd_count=" << bestOdd << ".\n";
+        cerr << "Advice: increase attempts, change seed, or reduce density constraints.\n";
+        return 2;
+    }
+
+    cout << n << ' ' << best.size() << '\n';
+
+    for (const auto &e : best)
+    {
+        cout << e.u << ' ' << e.v << ' ' << e.w << '\n';
+    }
+
+    cerr << "# generated connected simple weighted graph\n";
+    cerr << "# n=" << n
+         << " m=" << best.size()
+         << " extra_edges=" << extraEdges
+         << " max_weight=" << maxWeight
+         << " seed=" << seed
+         << " odd_count=" << bestOdd << '\n';
 
     return 0;
 }
-
-// -----------------------------------------------------------------------
-// HOW TO WIRE THE GENERATOR TO YOUR SOLVER
-// -----------------------------------------------------------------------
-// 1. Compile:
-//      g++ -O2 -std=c++17 -o generator generator.cpp
-//
-// 2. Add the following read_graph() helper to your main.cpp and call it
-//    instead of hard-coding the adjacency list:
-//
-//  vector<vector<pair<int,int>>> read_graph() {
-//      int N; cin >> N;
-//      vector<vector<pair<int,int>>> g(N);
-//      for (int u = 0; u < N; ++u) {
-//          int deg; cin >> deg;
-//          for (int i = 0; i < deg; ++i) {
-//              int v, w; cin >> v >> w;
-//              g[u].push_back({v, w});
-//          }
-//      }
-//      return g;
-//  }
-//
-// 3. Pipe:
-//      ./generator 12 10 50 42 | ./your_solver
-//
-// COMPLEXITY GUIDE (bitmask solver  O(N^3 + 2^M * M^2)):
-//   M = #odd-degree vertices (printed to stderr by the generator)
-//   Safe:    M <= 20   (~1e8 ops)
-//   Caution: M == 22   (~1e9 ops, a few seconds)
-//   Too big: M > 24
-//   N can be much larger (N^3 dominates only when M is small).
-// -----------------------------------------------------------------------

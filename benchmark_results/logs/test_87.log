@@ -1,0 +1,42 @@
+========== GRAPH INFO ==========
+Vertices:              20
+Edges:                 89
+Odd-degree vertices M: 8
+Density:               0.468421
+Connected:             YES
+
+========== BitmasksCPP ==========
+Status:                EXECUTED
+Answer distance:       6374
+Validation:            PASS
+Validation message:    OK
+Recalculated distance: 6374
+Path vertices:         100
+Path edge traversals:  99
+Single run time:       0.313 ms
+Average time:          0.269 ms
+Minimum time:          0.242 ms
+Maximum time:          0.313 ms
+Peak memory RSS:       1600 KB
+
+========== BlossomCPP ==========
+Status:                EXECUTED
+Answer distance:       6374
+Validation:            PASS
+Validation message:    OK
+Recalculated distance: 6374
+Path vertices:         100
+Path edge traversals:  99
+Single run time:       0.083 ms
+Average time:          0.055 ms
+Minimum time:          0.038 ms
+Maximum time:          0.083 ms
+Peak memory RSS:       1776 KB
+
+========== COMPARISON ==========
+Both valid:            YES
+Same distance:         YES
+Correctness verdict:   PASS
+BitmasksCPP / BlossomCPP time ratio: 4.845
+Faster solver:         BlossomCPP
+
