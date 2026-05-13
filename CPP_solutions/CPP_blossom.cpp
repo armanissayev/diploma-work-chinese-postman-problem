@@ -3,21 +3,12 @@
 
 void BlossomCPP::dfs(int a, int b, vector<vector<int>> &inter, vector<int> &path)
 {
-    // path.push_back(inter[a][b]);
-    // cerr << a << " " << b << endl;
     if (a != inter[a][b])
-    {
         dfs(a, inter[a][b], inter, path);
-    }
     if (a == inter[a][b])
-    {
         path.push_back(inter[a][b]);
-        // cerr << a << " " << b << " -> " << inter[a][b] << endl;
-    }
     if (a != inter[a][b])
-    {
         dfs(inter[a][b], b, inter, path);
-    }
 }
 
 vector<int> BlossomCPP::getShortestPath(int start, int finish, vector<vector<int>> &inter)
@@ -183,8 +174,9 @@ pair<int, vector<int>> BlossomCPP::getMinimumDistance(vector<vector<pair<int, in
     {
         for (int j = i + 1; j < odd_vertices.size(); ++j)
         {
-            odd_vertices_graph[i].push_back({j, dist[odd_vertices[i]][odd_vertices[j]]});
-            odd_vertices_graph[j].push_back({i, dist[odd_vertices[j]][odd_vertices[i]]});
+            int u = odd_vertices[i], v = odd_vertices[j];
+            odd_vertices_graph[i].push_back({j, dist[u][v]});
+            odd_vertices_graph[j].push_back({i, dist[v][u]});
         }
     }
 
